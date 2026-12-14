@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>가상 식품공장 1장 레토르트실</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 처음 현장에 들어선 학생이 느끼는 약간의 위압감 — 어둡고 시끄러운 공장, 그 안의 차분한 조작 판넬
+   IDEA: 실제 레토르트 HMI(조작 판넬) — 녹색·호박색 계기 숫자, 단계별 운전 화면
+   PICTURE: 화면 전체가 3D 레토르트실, 오른쪽에 HMI 판넬이 열림
+   COLOUR and TYPE: 철강 회색 바탕, 계기 녹색 #7cf0a0, 경고 호박색 #ffb020, 위험 적색 #ff5a4a / IBM Plex Sans KR + Plex Mono
+   LAYOUT: 3D 장면 전체 화면, HUD는 모서리, 판넬은 오른쪽(휴대폰에서는 전체 화면) */
+:root{color-scheme:dark;--bg:#0b0e11;--pan:#161b20;--pan2:#1e252c;--line:#2e3740;--ink:#dde4ea;--mut:#8d99a4;--grn:#7cf0a0;--amb:#ffb020;--red:#ff5a4a;--blu:#5ab0ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow:hidden}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+button{font:inherit;cursor:pointer;border-radius:8px;min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--pan2);color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+button.go{background:var(--amb);color:#1b1300;border-color:var(--amb);font-weight:700}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;z-index:5;pointer-events:none}
+.hud>*{pointer-events:auto}
+#hudL{top:14px;left:14px;max-width:min(420px,calc(100vw - 120px));background:rgba(14,18,22,.82);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+#hudL h1{font-size:17px;margin:0 0 4px;line-height:1.3}
+#hudL p{margin:0;font-size:14px;color:var(--mut)}
+.dots{display:flex;gap:6px;margin:6px 0}
+.dots i{width:30px;height:8px;border-radius:4px;background:#333c45}
+.dots i.on{background:var(--amb)}.dots i.ok{background:var(--grn)}
+#hudR{top:14px;right:14px;display:flex;gap:8px}
+#hudR button{background:rgba(14,18,22,.82)}
+#prompt{left:50%;bottom:26px;transform:translateX(-50%)}
+#prompt button{font-size:17px;padding:0 22px;min-height:52px;box-shadow:0 0 0 6px rgba(255,176,32,.18)}
+#hint{left:14px;bottom:14px;font-size:13px;color:var(--mut);background:rgba(14,18,22,.7);padding:6px 10px;border-radius:8px}
+#credit{right:14px;bottom:14px;font-size:13px;color:var(--mut)}
+#toast{z-index:15;left:50%;top:18px;transform:translateX(-50%);background:var(--grn);color:#062010;font-weight:700;padding:10px 18px;border-radius:10px;display:none}
+</style>
+<canvas id="scene" aria-label="가상 식품공장 레토르트실 3D 장면"></canvas>
+<div class="hud" id="hudL">
+  <h1>1장 · 레토르트실</h1>
+  <div class="dots" id="dots"><i></i><i></i><i></i></div>
+  <p id="mission">문을 열고 들어가세요.</p>
+</div>
+<div class="hud" id="hudR"><button id="bSnd" aria-pressed="true">소리 켬</button><button id="bHmi">판넬</button></div>
+<div class="hud" id="prompt" hidden><button class="go" id="bOpen">조작 판넬 열기 (E)</button></div>
+<div class="hud" id="hint">바닥을 클릭하거나 WASD·방향키로 이동</div>
+<div class="hud" id="credit">작성자: 강원대학교 식품공정공학연구실 윤원병</div>
+<div class="hud" id="toast"></div>
+
+<style>
+.ov{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(30,36,42,.75),rgba(5,7,9,.95));padding:20px}
+.ov[hidden],.hud[hidden]{display:none}
+.ov .card{max-width:600px;background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:clamp(22px,4vw,36px)}
+.ov h2{font-size:clamp(28px,5vw,42px);line-height:1.1;margin:0 0 12px;text-wrap:balance}
+.ov p{margin:0 0 12px;color:#c3ccd4}
+.ov .sm{font-size:13px;color:var(--mut)}
+.warn{display:inline-block;background:repeating-linear-gradient(-45deg,#ffb020 0 10px,#1b1300 10px 20px);height:10px;width:100%;border-radius:3px;margin-bottom:18px}
+</style>
+<div class="ov" id="intro">
+  <div class="card">
+    <div class="warn"></div>
+    <h2>가상 식품공장<br>1장 · 레토르트실</h2>
+    <p>문 너머에는 고온고압 살균기(레토르트)가 쉬지 않고 돌아가고 있습니다. 조작 판넬에서 주어진 샘플의 초기 균수와 pH를 확인하고, <b>12D 개념</b>에 맞는 목표 F₀와 살균 온도·시간을 정해 운전하세요.</p>
+    <p>세 문제를 모두 통과하면 다음 장으로 넘어갑니다.</p>
+    <p class="sm">소리가 납니다. 이어폰 음량을 확인하세요.</p>
+    <button class="go" id="bEnter" disabled>불러오는 중…</button>
+    <p class="sm" style="margin-top:14px">작성자: 강원대학교 식품공정공학연구실 윤원병</p>
+  </div>
+</div>
+<div class="ov" id="done" hidden>
+  <div class="card">
+    <div class="warn"></div>
+    <h2>1장 통과</h2>
+    <p>세 가지 살균 문제를 모두 해결했습니다. 다음 장은 준비 중입니다.</p>
+    <div id="doneSum"></div>
+    <button class="go" id="bAgain">처음부터 다시</button>
+  </div>
+</div>
+
+<style>
+#hmi{position:fixed;z-index:10;top:0;right:0;bottom:0;width:min(640px,100vw);background:var(--pan);border-left:1px solid var(--line);display:flex;flex-direction:column;transform:translateX(102%);transition:transform .3s}
+#hmi.open{transform:none}
+#hmi header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:#11161a}
+#hmi header h2{font-size:17px;margin:0;flex:1}
+.steps{display:flex;gap:4px;padding:10px 16px 0}
+.steps span{flex:1;font-size:13px;text-align:center;padding:6px 2px;border-bottom:3px solid #2a323a;color:var(--mut)}
+.steps span.on{border-color:var(--amb);color:var(--ink);font-weight:600}
+.steps span.ok{border-color:var(--grn)}
+#hb{flex:1;overflow-y:auto;padding:14px 16px 30px}
+.sec h3{font-size:16px;margin:16px 0 8px}
+.box{background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.box p{margin:0 0 6px}.box p:last-child{margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;font-size:15px}
+.chips button[aria-pressed=true]{border-color:var(--amb);background:#3a2d10}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl th{color:var(--mut);font-weight:600}
+select,input{font:inherit;font-size:16px;min-height:44px;background:#0f1418;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 10px;width:100%}
+.fld{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fld label{font-size:14px;color:var(--mut);display:grid;gap:4px}
+@media(max-width:520px){.fld{grid-template-columns:minmax(0,1fr)}}
+.lab{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.big{font-family:"IBM Plex Mono",monospace;font-size:26px;color:var(--grn);line-height:1.2}
+.big.amb{color:var(--amb)}
+.k{font-size:13px;color:var(--mut)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+@media(max-width:520px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:#0d1215;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.tile b{display:block;font-family:"IBM Plex Mono",monospace;font-size:21px;color:var(--grn);font-weight:600;white-space:nowrap}
+.fig{position:relative;height:280px;background:#0d1215;border:1px solid var(--line);border-radius:10px;margin-bottom:12px}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.log{max-height:190px;overflow-y:auto;border:1px solid var(--line);border-radius:8px}
+.log thead th{position:sticky;top:0;background:var(--pan2)}
+.verdict{border-radius:10px;padding:14px 16px;margin-bottom:12px;font-weight:700;font-size:18px}
+.verdict.ok{background:#123522;color:var(--grn);border:1px solid #2c7a4a}
+.verdict.no{background:#3a1512;color:#ff9a8f;border:1px solid #7a2c25}
+.chk{list-style:none;padding:0;margin:0}
+.chk li{padding:5px 0;border-bottom:1px solid var(--line)}
+.chk li::before{content:"✓ ";color:var(--grn);font-weight:700}
+.chk li.x::before{content:"✗ ";color:var(--red)}
+.tips li{margin-bottom:8px}
+.bar{display:grid;grid-template-columns:4em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.bar i{display:block;height:12px;border-radius:3px;background:var(--blu)}
+.bar span:last-child{text-align:right;font-family:"IBM Plex Mono",monospace}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--amb)}
+.lg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut);margin:-4px 0 12px}
+.lg i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:5px}
+</style>
+<aside id="hmi" aria-label="레토르트 조작 판넬">
+  <header><h2>RETORT No.1 조작 판넬</h2><button id="bClose" aria-label="판넬 닫기">닫기</button></header>
+  <div class="steps" id="steps"><span>1 샘플</span><span>2 조건</span><span>3 운전</span><span>4 결과</span></div>
+  <div id="hb">
+    <section class="sec" id="s1"></section>
+    <section class="sec" id="s2" hidden></section>
+    <section class="sec" id="s3" hidden>
+      <div class="tiles" id="live"></div>
+      <div class="fig"><canvas id="ch3"></canvas></div>
+      <div class="lg"><span><i style="background:#9aa6b0"></i>레토르트 온도</span><span><i style="background:#ff5a4a"></i>냉점(샘플 중심) 온도</span><span><i style="background:#5ab0ff"></i>누적 F₀ (오른쪽 축)</span></div>
+      <div class="row" id="spd"><button data-s="2" aria-pressed="true">×1</button><button data-s="8">×4</button><button data-s="32">×16</button><button id="bSkip">끝까지</button></div>
+      <h3>단계별 F₀ 계산 (1분 간격, 일반법)</h3>
+      <div class="log"><table class="tbl mono"><thead><tr><th>시간(분)</th><th>냉점 °C</th><th>L</th><th>ΔF₀</th><th>ΣF₀</th></tr></thead><tbody id="logb"></tbody></table></div>
+    </section>
+    <section class="sec" id="s4" hidden></section>
+  </div>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+/* =========================================================
+   1. 살균 물리 모델 (가열살균 실험실과 같은 방식)
+   - 유한 원통 캔, 전도가열, 2차원 축대칭 유한차분(양해법)
+   - 표면온도 = 레토르트 온도(증기 응축 가정)
+   - 냉점 = 기하학적 중심, F0 = Σ 10^((T−121.1)/z)·Δt  (일반법)
+   ========================================================= */
+const DREF=0.21, Z=10, TREF=121.1, CUT=10, TW=20, F12=12*DREF;
+const PRODUCTS=[
+  {id:'pumpkin',name:'호박 퓨레',k:0.50,rho:1050,cp:3900},
+  {id:'tuna',name:'참치(유침)',k:0.45,rho:1000,cp:3300},
+  {id:'corn',name:'콘 크림',k:0.55,rho:1080,cp:3700},
+  {id:'meat',name:'육류 페이스트',k:0.42,rho:1060,cp:3200},
+  {id:'baby',name:'당근 이유식',k:0.55,rho:1040,cp:3850}];
+const CANS=[{id:'211×300',D:68,H:76},{id:'300×407',D:76,H:113},{id:'307×409',D:87,H:116},{id:'401×411',D:103,H:119}];
+
+function simulate(o){
+  const a=o.k/(o.rho*o.cp), R=o.D/2000, Hh=o.H/2000, Nr=12, Nz=12, dr=R/Nr, dz=Hh/Nz, W=Nr+1;
+  const dtS=0.9/(a*(4/(dr*dr)+2/(dz*dz)));          // 안정 조건 (중심축 포함)
+  const per=Math.ceil(12/dtS), dt=12/per;             // 0.2분(12초)마다 기록
+  let T=new Float64Array(W*(Nz+1)).fill(o.IT), U=new Float64Array(T.length);
+  const hEnd=CUT+o.hold, T0=o.IT, TR=o.TR;
+  const Tret=t=>t<CUT?T0+(TR-T0)*t/CUT:t<hEnd?TR:Math.max(TW,TR-(TR-TW)*(t-hEnd)/2);
+  const cr=1/(dr*dr), cz=1/(dz*dz);
+  const out={t:[0],Tr:[T0],Tc:[T0],F:[0],hEnd,Fp:[0,0,0],Tmax:T0};
+  let t=0,F=0,step=0;
+  for(;;){
+    const Ts=Tret((t+dt/2)/60);
+    for(let j=0;j<=Nz;j++)for(let i=0;i<=Nr;i++){
+      const k=j*W+i;
+      if(i===Nr||j===Nz){U[k]=Ts;continue}
+      const c=T[k];
+      const lr=i===0?4*(T[k+1]-c)*cr:(T[k+1]-2*c+T[k-1])*cr+(T[k+1]-T[k-1])/(2*i*dr*dr);
+      const lz=j===0?2*(T[k+W]-c)*cz:(T[k+W]-2*c+T[k-W])*cz;
+      U[k]=c+a*dt*(lr+lz);
+    }
+    [T,U]=[U,T]; t+=dt; step++;
+    const tm=t/60, Tc=T[0], dF=Math.pow(10,(Tc-TREF)/Z)*dt/60;
+    F+=dF; out.Fp[tm<=CUT?0:tm<=hEnd?1:2]+=dF; if(Tc>out.Tmax)out.Tmax=Tc;
+    if(step%per===0){out.t.push(tm);out.Tr.push(Tret(tm));out.Tc.push(Tc);out.F.push(F)}
+    if(step%per===0&&((tm>hEnd+3&&Tc<=40)||tm>hEnd+150))break;
+  }
+  out.Ftot=F; return out;
+}
+const base=p=>({k:p.prod.k,rho:p.prod.rho,cp:p.prod.cp,D:p.can.D,H:p.can.H,IT:p.IT});
+function reqHold(p,TR,Ft,hmax=300){
+  const b=base(p), f=h=>simulate({...b,TR,hold:h}).Ftot;
+  if(f(hmax)<Ft)return Infinity;
+  let lo=0,hi=hmax; for(let n=0;n<16;n++){const m=(lo+hi)/2; if(f(m)>=Ft)hi=m; else lo=m}
+  return hi;
+}
+
+/* ---------- 문제 만들기 ---------- */
+const rnd=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.floor(Math.random()*a.length)];
+function makeProblem(n){
+  const p={n,IT:pick([30,35,40,45,50]),logN0:rnd(3,7),pH:Math.round(rnd(4.7,6.0)*10)/10,
+    tested:false,maxT:130,limit:null,prod:PRODUCTS[0],can:CANS[1],fixed:n>0,tries:0};
+  if(n===1){p.prod=pick(PRODUCTS);p.can=pick(CANS.slice(0,3));p.maxT=pick([115,116,117,118]);
+    if(!isFinite(reqHold(p,p.maxT,3)))p.can=CANS[0];}
+  if(n===2){p.prod=pick(PRODUCTS);p.can=pick(CANS.slice(2));
+    p.limit=Math.ceil((CUT+reqHold(p,128,3)*1.1)/5)*5;}   // 121 °C로는 부족, 더 높은 온도가 필요하도록
+  return p;
+}
+const sci=lg=>{const e=Math.floor(lg),m=10**(lg-e);return `${m.toFixed(1)}×10<sup>${e}</sup>`};
+const f2=x=>x.toFixed(2), f1=x=>x.toFixed(1);
+const alpha=p=>p.k/(p.rho*p.cp);
+
+/* =========================================================
+   2. 게임 상태와 판넬(HMI)
+   ========================================================= */
+const $=s=>document.querySelector(s);
+const G={pi:0,prob:null,inp:null,sim:null,step:1,hist:[],
+  play:{on:false,tm:0,speed:2,lastMin:0},mode:'idle',state:'intro'};
+const STEPS=[...document.querySelectorAll('#steps span')];
+function setStep(n){
+  G.step=n;
+  for(let i=1;i<=4;i++)$('#s'+i).hidden=i!==n;
+  STEPS.forEach((s,i)=>{s.className=i+1===n?'on':i+1<n?'ok':''});
+  $('#hb').scrollTop=0;
+}
+function hud(){
+  [...$('#dots').children].forEach((d,i)=>d.className=i<G.pi?'ok':i===G.pi?'on':'');
+  const p=G.prob, m=['문제 1 · 자유 문제: 샘플을 직접 골라 12D 살균 조건을 찾으세요.',
+    `문제 2 · 레토르트 최고 온도 ${p.maxT} °C 제한.`,`문제 3 · 가열 공정시간 ${p.limit}분 이내.`][G.pi];
+  $('#mission').textContent=m+' 레토르트 앞 조작 판넬로 가세요.';
+}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3500)}
+
+/* ---------- 1단계: 샘플 ---------- */
+function renderS1(){
+  const p=G.prob, a=alpha(p.prod);
+  const cond=p.n===0?'샘플과 용기를 직접 고르세요. 레토르트는 100~130 °C에서 운전할 수 있습니다.'
+   :p.n===1?`새 문제: 이 레토르트는 오래되어 압력 한계 때문에 <b>최고 ${p.maxT} °C</b>까지만 올릴 수 있습니다.`
+   :`새 문제: 생산 일정 때문에 <b>가열 공정시간(승온 ${CUT}분 + 유지시간)이 ${p.limit}분 이내</b>여야 합니다. 레토르트 최고 온도는 130 °C입니다.`;
+  let h=`<h3>문제 ${p.n+1} / 3</h3><div class="box"><p>${cond}</p></div>`;
+  if(!p.fixed){
+    h+=`<h3>샘플 고르기</h3><div class="chips" id="cP">${PRODUCTS.map(x=>`<button data-id="${x.id}" aria-pressed="${x===p.prod}" ${p.tested?'disabled':''}>${x.name}</button>`).join('')}</div>
+    <h3>용기(캔) 규격</h3><select id="cC" ${p.tested?'disabled':''}>${CANS.map(c=>`<option value="${c.id}" ${c===p.can?'selected':''}>${c.id} · 지름 ${c.D} mm × 높이 ${c.H} mm</option>`).join('')}</select>`;
+  }
+  h+=`<h3>샘플 물성 (열전달 계산에 쓰임)</h3><div class="box"><table class="tbl mono">
+    <tr><th>샘플</th><td>${p.prod.name} (전도가열)</td></tr>
+    <tr><th>용기</th><td>${p.can.id} · ${p.can.D}×${p.can.H} mm</td></tr>
+    <tr><th>열전도도 k</th><td>${p.prod.k} W/m·K</td></tr>
+    <tr><th>밀도 ρ</th><td>${p.prod.rho} kg/m³</td></tr>
+    <tr><th>비열 c<sub>p</sub></th><td>${p.prod.cp} J/kg·K</td></tr>
+    <tr><th>열확산계수 α = k/ρc<sub>p</sub></th><td>${(a*1e7).toFixed(2)}×10⁻⁷ m²/s</td></tr>
+    <tr><th>초기 온도</th><td>${p.IT} °C</td></tr></table></div>
+  <h3>미생물·pH 검사</h3>`;
+  if(!p.tested)h+=`<div class="box"><p>품질관리실에 이 샘플의 초기 오염도와 pH 검사를 맡깁니다. 검사 후에는 샘플을 바꿀 수 없습니다.</p><div class="row"><button class="go" id="bLab">검사 의뢰</button></div></div>`;
+  else h+=`<div class="lab"><div class="box"><div class="k">초기 균수 N₀ (포자/캔)</div><div class="big">${sci(p.logN0)}</div></div>
+    <div class="box"><div class="k">pH</div><div class="big amb">${p.pH.toFixed(1)}</div></div></div>
+    <div class="box"><p>pH ${p.pH.toFixed(1)} &gt; 4.6 이므로 <b>저산성 식품</b>입니다. 관리 대상균은 <b>Clostridium botulinum 포자</b>입니다.</p>
+    <p class="mono">D<sub>121.1</sub> = ${DREF} 분 · z = ${Z} °C</p>
+    <p><b>미션:</b> 12D 개념을 적용해 목표 F₀를 정하고, 그 F₀를 냉점에서 얻을 수 있는 살균 온도와 시간을 찾으세요.</p></div>
+    <div class="row"><button class="go" id="bNext1">다음: 조건 입력</button></div>`;
+  $('#s1').innerHTML=h;
+}
+$('#s1').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return; const p=G.prob;
+  if(b.dataset.id){p.prod=PRODUCTS.find(x=>x.id===b.dataset.id);renderS1()}
+  if(b.id==='bLab'){p.tested=true;SND.blip();renderS1()}
+  if(b.id==='bNext1'){renderS2();setStep(2)}
+});
+$('#s1').addEventListener('change',e=>{if(e.target.id==='cC'){G.prob.can=CANS.find(c=>c.id===e.target.value);renderS1()}});
+
+/* ---------- 2단계: 조건 입력 ---------- */
+function renderS2(){
+  const p=G.prob, v=G.inp||{Ft:'',TR:121,hold:''};
+  const lim=p.n===1?`<p>레토르트 최고 온도: <b>${p.maxT} °C</b></p>`:p.n===2?`<p>가열 공정시간(승온 ${CUT}분 + 유지): <b>${p.limit}분 이내</b></p>`:'';
+  $('#s2').innerHTML=`<h3>문제 ${p.n+1} 조건</h3><div class="box">
+    <p>${p.prod.name} · ${p.can.id} · 초기온도 ${p.IT} °C · N₀ = ${sci(p.logN0)} · pH ${p.pH.toFixed(1)}</p>
+    <p class="mono">C. botulinum: D<sub>121.1</sub> = ${DREF} 분, z = ${Z} °C</p>${lim}
+    <p class="k">운전 순서: 승온 ${CUT}분(초기온도→살균온도 직선 상승) → 유지(입력한 시간) → 냉각수 ${TW} °C로 냉각, 냉점이 40 °C 아래로 내려가면 끝납니다.</p></div>
+  <h3>살균 조건 입력</h3>
+  <div class="fld">
+    <label>목표 살균도 F₀ (분)<input id="iF" type="number" step="0.01" min="0.1" max="60" value="${v.Ft}" inputmode="decimal"></label>
+    <label>살균 온도 (°C)<input id="iT" type="number" step="0.5" min="100" max="130" value="${v.TR}" inputmode="decimal"></label>
+    <label>유지 시간 (분)<input id="iH" type="number" step="1" min="1" max="300" value="${v.hold}" inputmode="numeric"></label>
+  </div>
+  <p class="k mono" id="lr"></p>
+  <details><summary>개념 다시 보기</summary><div class="box">
+    <p><b>D값</b>: 일정 온도에서 균수를 1/10로 줄이는 데 걸리는 시간.</p>
+    <p><b>12D 개념</b>: 가장 내열성이 강한 위해균(C. botulinum 포자)을 12 log 단위 줄일 만큼 가열한다는 저산성 식품의 안전 기준. 필요한 가열량은 D값의 12배입니다.</p>
+    <p><b>치사율</b> L = 10<sup>(T − 121.1)/z</sup>: 121.1 °C에서 1분 가열한 효과를 1로 본 상대값.</p>
+    <p><b>F₀</b> = Σ L·Δt : 냉점이 실제로 받은 열을 121.1 °C 등가 분으로 바꾼 값.</p>
+    <p><b>생존 균수</b> N = N₀ × 10<sup>−F₀/D</sup></p></div></details>
+  <p class="k" id="err" style="color:var(--red)"></p>
+  <div class="row"><button id="bBack2">샘플 보기</button><button class="go" id="bStart">살균 시작</button></div>`;
+  const upd=()=>{const T=+$('#iT').value; $('#lr').textContent=isFinite(T)&&T>0?`이 온도의 치사율 L = 10^((${T} − 121.1)/10) = ${Math.pow(10,(T-TREF)/Z).toFixed(3)}`:''};
+  $('#iT').addEventListener('input',upd); upd();
+}
+$('#s2').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  if(b.id==='bBack2')setStep(1);
+  if(b.id==='bStart'){
+    const Ft=+$('#iF').value, TR=+$('#iT').value, hold=+$('#iH').value;
+    if(!(Ft>0&&Ft<=60))return $('#err').textContent='목표 F₀를 0보다 크고 60 이하인 값으로 입력하세요.';
+    if(!(TR>=100&&TR<=130))return $('#err').textContent='살균 온도는 100~130 °C 사이로 입력하세요.';
+    if(!(hold>=1&&hold<=300))return $('#err').textContent='유지 시간은 1~300분 사이로 입력하세요.';
+    startRun({Ft,TR,hold});
+  }
+});
+
+/* ---------- 3단계: 운전 ---------- */
+function startRun(inp){
+  const p=G.prob; p.tries++; G.inp=inp;
+  G.sim=simulate({...base(p),TR:inp.TR,hold:inp.hold});
+  Object.assign(G.play,{on:true,tm:0,lastMin:0});
+  $('#logb').innerHTML=''; setStep(3); SND.start();
+}
+const phaseOf=tm=>tm<CUT?'승온':tm<G.sim.hEnd?'유지':'냉각';
+function idxAt(tm){return Math.min(G.sim.t.length-1,Math.floor(tm/0.2))}
+function updateLive(){
+  const s=G.sim,i=idxAt(G.play.tm),Tc=s.Tc[i],L=Math.pow(10,(Tc-TREF)/Z);
+  $('#live').innerHTML=[['단계',phaseOf(s.t[i])],['경과 시간',f1(s.t[i])+' 분'],['레토르트',f1(s.Tr[i])+' °C'],
+    ['냉점 온도',f1(Tc)+' °C'],['치사율 L',L<0.001?L.toExponential(1):L.toFixed(3)],['누적 F₀',f2(s.F[i])+' 분']]
+    .map(([k,v])=>`<div class="tile"><span class="k">${k}</span><b>${v}</b></div>`).join('');
+  const m=Math.floor(s.t[i]+1e-9);
+  while(G.play.lastMin<m){G.play.lastMin++;addLog(G.play.lastMin)}
+  drawChart($('#ch3'),s,i,G.inp.Ft);
+}
+function logRow(m){
+  const s=G.sim,i=Math.min(m*5,s.t.length-1),j=Math.max(0,i-5),L=Math.pow(10,(s.Tc[i]-TREF)/Z);
+  return `<tr><td>${s.t[i].toFixed(0)}</td><td>${f1(s.Tc[i])}</td><td>${L<0.001?L.toExponential(1):L.toFixed(4)}</td><td>${(s.F[i]-s.F[j]).toFixed(4)}</td><td>${f2(s.F[i])}</td></tr>`;
+}
+function addLog(m){const b=$('#logb');b.insertAdjacentHTML('beforeend',logRow(m));b.closest('.log').scrollTop=1e6}
+$('#spd').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  if(b.id==='bSkip'){G.play.tm=G.sim.t[G.sim.t.length-1];return}
+  G.play.speed=+b.dataset.s;
+  [...$('#spd').children].forEach(x=>x.dataset.s&&x.setAttribute('aria-pressed',x===b));
+});
+
+/* ---------- 4단계: 결과·판정·팁 ---------- */
+function evaluate(){
+  const p=G.prob,s=G.sim,{Ft,TR,hold}=G.inp,Fa=s.Ftot;
+  const lr=Fa/DREF, logN=p.logN0-lr, tHeat=CUT+hold;
+  const c={t12:Ft>=F12-1e-9,ach:Fa>=Ft,a12:Fa>=F12,tmp:TR<=p.maxT,time:!p.limit||tHeat<=p.limit};
+  const ok=c.t12&&c.ach&&c.a12&&c.tmp&&c.time;
+  const tips=[];
+  if(!c.t12){
+    if(Math.abs(Ft-DREF*p.logN0)<0.25)tips.push(`목표 F₀ ${f2(Ft)}분은 초기 균수 ${sci(p.logN0)}을 1개로 줄이는 값(D × log N₀ = ${DREF} × ${p.logN0.toFixed(1)})에 가깝습니다. 12D는 균을 "1개까지"가 아니라 <b>12 log 단위</b> 줄이는 기준입니다. 초기 균수와 상관없이 D값의 12배가 필요합니다.`);
+    else tips.push(`목표 F₀ ${f2(Ft)}분은 12D 기준보다 작습니다. 12D는 D<sub>121.1</sub>의 12배, 즉 12 × ${DREF} = <b>${f2(F12)}분 이상</b>이어야 합니다.`);
+  }
+  if(!c.tmp)tips.push(`이 레토르트는 ${p.maxT} °C를 넘길 수 없습니다. 온도를 ${p.maxT} °C 이하로 낮추고 대신 유지 시간을 늘리세요.`);
+  if(!c.time)tips.push(`가열 공정시간이 ${f1(tHeat)}분으로 제한(${p.limit}분)을 넘었습니다. 온도를 올리면 L값이 커집니다(10 °C 오를 때마다 10배). 높은 온도에서 짧게 가열해 보세요.`);
+  const need=Math.max(Ft,F12);
+  if(Fa<need){
+    tips.push(`냉점이 받은 F₀는 ${f2(Fa)}분으로 필요한 ${f2(need)}분의 ${(Fa/need*100).toFixed(0)}%입니다.`);
+    if(TR-s.Tmax>2)tips.push(`냉점 최고 온도가 ${f1(s.Tmax)} °C로 레토르트 온도 ${f1(TR)} °C에 못 미쳤습니다. 전도가열 식품은 중심까지 열이 늦게 들어갑니다(lag). 레토르트 온도가 아니라 <b>냉점 온도</b>로 F₀가 정해진다는 점을 기억하세요.`);
+    if(TR<115)tips.push(`${f1(TR)} °C의 치사율은 L = ${Math.pow(10,(TR-TREF)/Z).toFixed(3)}로, 121.1 °C의 ${(Math.pow(10,(TR-TREF)/Z)*100).toFixed(0)}%에 불과합니다.`);
+    const h=reqHold(p,TR,need);
+    if(isFinite(h)){const hh=Math.ceil(h/5)*5;
+      tips.push(`같은 ${f1(TR)} °C라면 유지 시간을 약 ${hh-5}~${hh}분 범위로 늘려 보세요.`+(p.limit&&CUT+h>p.limit?' 다만 이 시간은 공정시간 제한을 넘으므로 온도도 함께 올려야 합니다.':''));}
+    else tips.push(`${f1(TR)} °C에서는 300분을 가열해도 목표에 닿지 않습니다. 온도를 올리세요.`);
+  }
+  if(ok&&Fa>3*need)tips.push(`목표는 달성했지만 F₀가 필요량의 ${(Fa/need).toFixed(1)}배입니다. 과도한 가열은 색·조직·영양 손실(과살균)을 부릅니다. 실무에서는 안전 여유를 두되 너무 크지 않게 정합니다.`);
+  if(s.Fp[2]>0.05)tips.push(`참고: 냉각 중에도 냉점이 한동안 뜨거워 F₀ ${f2(s.Fp[2])}분이 더해졌습니다. 일반법은 냉각 구간까지 모두 적분합니다.`);
+  return {ok,c,tips,lr,logN,Fa,tHeat};
+}
+function renderS4(){
+  const p=G.prob,s=G.sim,{Ft,TR,hold}=G.inp,R=evaluate(),need=Math.max(Ft,F12);
+  const fp=s.Fp, fm=Math.max(...fp,1e-6);
+  const rows=[];for(let m=1;m*5<s.t.length;m++)rows.push(logRow(m));
+  const surv=R.logN<0?`캔 1개당 생존 확률 ${sci(R.logN)}`:`${sci(R.logN)} 포자/캔`;
+  const last=G.pi===2;
+  $('#s4').innerHTML=`<div class="verdict ${R.ok?'ok':'no'}">${R.ok?'통과! 설정한 살균도와 12D 기준을 모두 달성했습니다.':'미달. 아래 분석을 보고 조건을 다시 정하세요.'}</div>
+  <div class="tiles">
+    <div class="tile"><span class="k">달성 F₀ (냉점)</span><b>${f2(R.Fa)} 분</b></div>
+    <div class="tile"><span class="k">목표 F₀ (입력)</span><b>${f2(Ft)} 분</b></div>
+    <div class="tile"><span class="k">12D 기준</span><b>${f2(F12)} 분</b></div>
+    <div class="tile"><span class="k">log 감소 F₀/D</span><b>${f1(R.lr)}</b></div>
+    <div class="tile"><span class="k">냉점 최고 온도</span><b>${f1(s.Tmax)} °C</b></div>
+    <div class="tile"><span class="k">가열 공정시간</span><b>${f1(R.tHeat)} 분</b></div>
+  </div>
+  <div class="box"><p>초기 균수 N₀ = ${sci(p.logN0)} → 살균 후 기대값 N = N₀ × 10<sup>−${f1(R.lr)}</sup> = <b>${surv}</b></p>
+  <p class="k">12D를 달성하면 N은 N₀ × 10⁻¹² = ${sci(p.logN0-12)} 이하가 됩니다.</p></div>
+  <h3>판정</h3><ul class="chk">
+    <li class="${R.c.t12?'':'x'}">목표 F₀가 12D 기준(${f2(F12)}분) 이상으로 설정됨</li>
+    <li class="${R.c.ach?'':'x'}">냉점 F₀ ${f2(R.Fa)}분 ≥ 목표 F₀ ${f2(Ft)}분</li>
+    <li class="${R.c.a12?'':'x'}">냉점에서 12 log 감소 달성 (${f1(R.lr)} log)</li>
+    ${p.n===1?`<li class="${R.c.tmp?'':'x'}">살균 온도 ${f1(TR)} °C ≤ 제한 ${p.maxT} °C</li>`:''}
+    ${p.n===2?`<li class="${R.c.time?'':'x'}">가열 공정시간 ${f1(R.tHeat)}분 ≤ 제한 ${p.limit}분</li>`:''}
+  </ul>
+  ${R.tips.length?`<h3>${R.ok?'참고':'무엇이 잘못되었나'}</h3><div class="box"><ul class="tips">${R.tips.map(t=>`<li>${t}</li>`).join('')}</ul></div>`:''}
+  <h3>열침투 곡선</h3><div class="fig"><canvas id="ch4"></canvas></div>
+  <h3>단계별 F₀ 기여</h3><div class="box">${['승온','유지','냉각'].map((n,i)=>`<div class="bar"><span>${n}</span><i style="width:${(fp[i]/fm*100).toFixed(1)}%"></i><span>${fp[i].toFixed(3)}</span></div>`).join('')}
+    <p class="k" style="margin-top:6px">합계 ${f2(R.Fa)}분 · 계산식 F₀ = Σ 10<sup>(T−121.1)/10</sup> × Δt (Δt = 수치계산 시간 간격, 아래 표는 1분씩 묶은 값)</p></div>
+  <details><summary>단계별 F₀ 전체 표 보기 (1분 간격)</summary><div class="log" style="max-height:320px"><table class="tbl mono"><thead><tr><th>시간(분)</th><th>냉점 °C</th><th>L</th><th>ΔF₀</th><th>ΣF₀</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details>
+  <div class="row">${R.ok?(last?`<button class="go" id="bFin">1장 마무리</button>`:`<button class="go" id="bNew">보상: 새 살균 문제 받기</button>`):`<button class="go" id="bRetry">조건 다시 입력</button>`}</div>`;
+  setStep(4); requestAnimationFrame(()=>drawChart($('#ch4'),s,s.t.length-1,Ft));
+  if(R.ok)G.hist.push({n:p.n+1,prod:p.prod.name,can:p.can.id,Ft,TR,hold,Fa:R.Fa,tries:p.tries});
+  SND.beep(R.ok);
+}
+$('#s4').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  if(b.id==='bRetry'){renderS2();setStep(2)}
+  if(b.id==='bNew'){G.pi++;G.prob=makeProblem(G.pi);G.inp=null;renderS1();setStep(1);hud();toast(`새 살균 문제가 도착했습니다 (문제 ${G.pi+1}/3)`)}
+  if(b.id==='bFin'){G.pi=3;hud();closeHmi();
+    $('#doneSum').innerHTML=`<table class="tbl mono" style="margin-bottom:16px"><tr><th>문제</th><th>샘플</th><th>°C</th><th>유지</th><th>F₀</th><th>시도</th></tr>${G.hist.map(h=>`<tr><td>${h.n}</td><td>${h.prod}</td><td>${h.TR}</td><td>${h.hold}분</td><td>${f2(h.Fa)}</td><td>${h.tries}</td></tr>`).join('')}</table>`;
+    $('#done').hidden=false}
+});
+$('#bAgain').addEventListener('click',()=>{G.pi=0;G.hist=[];G.prob=makeProblem(0);G.inp=null;renderS1();setStep(1);hud();$('#done').hidden=true});
+
+/* ---------- 열침투 곡선 그리기 ---------- */
+function drawChart(cv,s,upto,Ft){
+  const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2),W=Math.max(50,r.width),H=Math.max(50,r.height);
+  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
+  const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
+  const pl=40,pr=46,pt=22,pb=30,pw=W-pl-pr,ph=H-pt-pb,tE=s.t[s.t.length-1],Fm=Math.max(3,Ft*1.25,s.Ftot*1.1);
+  const X=t=>pl+t/tE*pw,Y=T=>pt+ph*(1-T/140),YF=f=>pt+ph*(1-f/Fm);
+  g.fillStyle='rgba(255,176,32,.07)';g.fillRect(X(0),pt,X(CUT)-X(0),ph);
+  g.fillStyle='rgba(255,90,74,.07)';g.fillRect(X(CUT),pt,X(s.hEnd)-X(CUT),ph);
+  g.fillStyle='rgba(90,176,255,.07)';g.fillRect(X(s.hEnd),pt,X(tE)-X(s.hEnd),ph);
+  g.font='12px "IBM Plex Mono",monospace';g.strokeStyle='#26303a';g.lineWidth=1;g.fillStyle='#8d99a4';
+  g.textAlign='right';g.textBaseline='middle';
+  for(let T=0;T<=140;T+=20){g.beginPath();g.moveTo(pl,Y(T));g.lineTo(pl+pw,Y(T));g.stroke();g.fillText(T,pl-6,Y(T))}
+  const st=[5,10,20,30,60].find(x=>tE/x<=(W<520?5:9))||60;
+  g.textAlign='center';g.textBaseline='top';
+  for(let t=0;t<=tE;t+=st)g.fillText(t,X(t),pt+ph+6);
+  g.textAlign='left';g.textBaseline='middle';g.fillStyle='#5ab0ff';
+  const fs=Fm>12?4:Fm>6?2:1;for(let f=0;f<=Fm;f+=fs)g.fillText(f,pl+pw+6,YF(f));
+  g.fillStyle='#8d99a4';g.textBaseline='top';g.fillText('°C',4,2);g.textAlign='right';g.fillText('분',W-4,pt+ph+6);
+  const dash=(y,c,txt)=>{g.setLineDash([5,4]);g.strokeStyle=c;g.beginPath();g.moveTo(pl,y);g.lineTo(pl+pw,y);g.stroke();g.setLineDash([]);
+    g.fillStyle=c;g.textAlign='right';g.textBaseline='bottom';g.fillText(txt,pl+pw-4,y-2)};
+  dash(YF(F12),'#7cf0a0','12D = 2.52');
+  if(Math.abs(Ft-F12)>Fm*0.06)dash(YF(Ft),'#ffb020','목표 F₀');
+  const line=(arr,f,c,w)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();for(let i=0;i<=upto;i++){const x=X(s.t[i]),y=f(arr[i]);i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()};
+  line(s.Tr,Y,'#9aa6b0',1.5);line(s.Tc,Y,'#ff5a4a',2.5);line(s.F,YF,'#5ab0ff',2);
+  if(upto<s.t.length-1){g.fillStyle='#ff5a4a';g.beginPath();g.arc(X(s.t[upto]),Y(s.Tc[upto]),4,0,7);g.fill()}
+}
+
+/* ---------- 판넬 열고 닫기 ---------- */
+function openHmi(){if(G.pi>2)return;$('#hmi').classList.add('open');$('#prompt').hidden=true}
+function closeHmi(){$('#hmi').classList.remove('open')}
+$('#bClose').addEventListener('click',closeHmi);
+$('#bOpen').addEventListener('click',openHmi);
+$('#bHmi').addEventListener('click',()=>$('#hmi').classList.contains('open')?closeHmi():openHmi());
+
+/* =========================================================
+   3. 소리 (Web Audio로 합성, 소리 파일 없음)
+   ========================================================= */
+const SND={ctx:null,on:true,
+  init(){
+    if(this.ctx)return; const A=window.AudioContext||window.webkitAudioContext; if(!A)return;
+    const c=this.ctx=new A(), m=this.m=c.createGain(); m.gain.value=.55; m.connect(c.destination);
+    const buf=c.createBuffer(1,c.sampleRate*2,c.sampleRate),dd=buf.getChannelData(0);
+    let b=0;const brown=new Float32Array(dd.length);
+    for(let i=0;i<dd.length;i++){dd[i]=Math.random()*2-1;b=(b+.02*dd[i])/1.02;brown[i]=b*3.5}
+    const bb=c.createBuffer(1,dd.length,c.sampleRate);bb.getChannelData(0).set(brown);this.buf=buf;
+    const src=(bf)=>{const s=c.createBufferSource();s.buffer=bf;s.loop=true;s.start();return s};
+    const hum=c.createGain();hum.gain.value=.5;src(bb).connect(hum);hum.connect(m);           // 공장 웅웅 소리
+    const o=c.createOscillator();o.type='sawtooth';o.frequency.value=60;const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=220;
+    const og=c.createGain();og.gain.value=.05;o.connect(lp);lp.connect(og);og.connect(m);o.start();  // 모터 소리
+    const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=4200;bp.Q.value=.7;
+    this.hiss=c.createGain();this.hiss.gain.value=.05;src(buf).connect(bp);bp.connect(this.hiss);this.hiss.connect(m); // 증기 소리
+    this.clank();
+  },
+  clank(){ // 금속 부딪히는 소리
+    const c=this.ctx;if(!c)return;
+    const t=c.currentTime,s=c.createBufferSource();s.buffer=this.buf;const f=c.createBiquadFilter();f.type='bandpass';f.frequency.value=600+Math.random()*900;f.Q.value=8;
+    const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.5,t+.005);g.gain.exponentialRampToValueAtTime(.0001,t+.35);
+    s.connect(f);f.connect(g);g.connect(this.m);s.start(t);s.stop(t+.4);
+    setTimeout(()=>this.clank(),(G.mode==='idle'?4000:2200)+Math.random()*4000);
+  },
+  tone(fr,t0,dur,v=.18){const c=this.ctx;if(!c)return;const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+t0;o.type='square';o.frequency.value=fr;
+    g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(this.m);o.start(t);o.stop(t+dur)},
+  blip(){this.tone(1200,0,.08,.1)},
+  start(){this.tone(440,0,.25);this.tone(440,.35,.25);this.tone(660,.7,.4)},
+  beep(ok){ok?[523,659,784].forEach((f,i)=>this.tone(f,i*.15,.3,.14)):[300,220].forEach((f,i)=>this.tone(f,i*.25,.35,.14))},
+  setMode(md){if(!this.ctx)return;const v={idle:.05,heat:.32,hold:.2,cool:.1}[md];this.hiss.gain.setTargetAtTime(v,this.ctx.currentTime,.4)}
+};
+$('#bSnd').addEventListener('click',e=>{SND.init();SND.on=!SND.on;if(SND.m)SND.m.gain.value=SND.on?.55:0;e.target.textContent=SND.on?'소리 켬':'소리 끔';e.target.setAttribute('aria-pressed',SND.on)});
+
+/* =========================================================
+   4. 3D 공장 (Three.js)
+   ========================================================= */
+G.prob=makeProblem(0); renderS1(); setStep(1); hud();
+if(!window.THREE){$('#bEnter').textContent='3D 라이브러리를 불러오지 못했습니다';throw new Error('three')}
+const cv=$('#scene'), R3=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+R3.setPixelRatio(Math.min(devicePixelRatio||1,1.5)); R3.shadowMap.enabled=true; R3.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0b0e11); scene.fog=new THREE.Fog(0x0b0e11,16,44);
+const cam=new THREE.PerspectiveCamera(55,1,.1,100);
+function resize(){R3.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.75,metalness:.1},o));
+const STEEL=M(0xa9b2ba,{metalness:.55,roughness:.32}), DARK=M(0x2b3238,{metalness:.4,roughness:.6}), YEL=M(0xf2b01e,{roughness:.5});
+function mesh(geo,mat,x=0,y=0,z=0,par=scene){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;par.add(m);return m}
+const box=(w,h,d,mat,x,y,z,par)=>mesh(new THREE.BoxGeometry(w,h,d),mat,x,y,z,par);
+const cyl=(r1,r2,h,mat,x,y,z,par,seg=28)=>mesh(new THREE.CylinderGeometry(r1,r2,h,seg),mat,x,y,z,par);
+function ctex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t}
+const FONT='"IBM Plex Sans KR",sans-serif';
+const COLL=[]; // 충돌 상자 [x0,x1,z0,z1]
+
+/* 바닥·벽·천장 */
+const floorTex=ctex(512,512,(g,w,h)=>{g.fillStyle='#4a4f52';g.fillRect(0,0,w,h);
+  for(let i=0;i<9000;i++){const v=60+Math.random()*40|0;g.fillStyle=`rgba(${v},${v+3},${v+6},.35)`;g.fillRect(Math.random()*w,Math.random()*h,2,2)}
+  for(let i=0;i<14;i++){g.fillStyle='rgba(20,22,24,.18)';g.beginPath();g.ellipse(Math.random()*w,Math.random()*h,20+Math.random()*60,10+Math.random()*30,Math.random()*3,0,7);g.fill()}
+  g.strokeStyle='#2a2e30';g.lineWidth=3;g.strokeRect(0,0,w,h)});
+floorTex.wrapS=floorTex.wrapT=THREE.RepeatWrapping;floorTex.repeat.set(6,5.2);
+const floor=mesh(new THREE.PlaneGeometry(30,26),M(0xffffff,{map:floorTex,roughness:.9}));floor.rotation.x=-Math.PI/2;floor.castShadow=false;
+const outside=mesh(new THREE.PlaneGeometry(14,12),M(0x15181a));outside.rotation.x=-Math.PI/2;outside.position.set(0,-.01,19);
+const WALL=M(0x3b4347,{roughness:.9}), BAND=M(0x264a46,{roughness:.8});
+box(30,9,.3,WALL,0,4.5,-13);box(.3,9,26,WALL,-15,4.5,0);box(.3,9,26,WALL,15,4.5,0);
+box(13,9,.3,WALL,-8.5,4.5,13);box(13,9,.3,WALL,8.5,4.5,13);box(4,4.5,.3,WALL,0,6.75,13);
+box(29.6,1.2,.05,BAND,0,.6,-12.83);box(.05,1.2,25.6,BAND,-14.83,.6,0);box(.05,1.2,25.6,BAND,14.83,.6,0);
+box(12.6,1.2,.05,BAND,-8.7,.6,12.83);box(12.6,1.2,.05,BAND,8.7,.6,12.83);
+const ceil=mesh(new THREE.PlaneGeometry(30,26),M(0x15181b));ceil.rotation.x=Math.PI/2;ceil.position.y=9;
+for(let x=-12;x<=12;x+=6)box(.35,.5,26,DARK,x,8.7,0);
+/* 출입문 (미닫이 2짝) */
+const DOOR=M(0x5d6b75,{metalness:.45,roughness:.45});
+const doorL=box(2,4.5,.15,DOOR,-1,2.25,13.2), doorR=box(2,4.5,.15,DOOR,1,2.25,13.2);
+[doorL,doorR].forEach(d=>box(1.2,.5,.02,M(0x9fc4d6,{emissive:0x1a2a33}),0,.9,.09,d));
+const signTex=ctex(512,128,(g,w,h)=>{g.fillStyle='#0f6b3a';g.fillRect(0,0,w,h);g.fillStyle='#e9fff0';g.font=`700 54px ${FONT}`;g.textAlign='center';g.textBaseline='middle';g.fillText('살균실 · 관계자 외 출입금지',w/2,h/2)});
+mesh(new THREE.PlaneGeometry(3.6,.9),new THREE.MeshBasicMaterial({map:signTex}),0,5.3,13.36).rotation.y=0;
+mesh(new THREE.PlaneGeometry(3.6,.9),new THREE.MeshBasicMaterial({map:signTex}),0,5.3,12.84).rotation.y=Math.PI;
+
+/* 레토르트 (가로형, 중심 (0, 1.9, -3), 축 = x) */
+const RT=new THREE.Group();RT.position.set(0,0,-3);scene.add(RT);
+const shell=cyl(1.4,1.4,8,STEEL,0,1.9,0,RT,48);shell.rotation.z=Math.PI/2;
+const dome=mesh(new THREE.SphereGeometry(1.4,32,20),STEEL,-4,1.9,0,RT);dome.scale.set(.35,1,1);
+for(const x of[-2.6,0,2.6]){const r=mesh(new THREE.TorusGeometry(1.42,.06,8,48),DARK,x,1.9,0,RT);r.rotation.y=Math.PI/2;box(.5,1.2,2.6,DARK,x,.6,0,RT)}
+const flange=mesh(new THREE.TorusGeometry(1.46,.13,12,48),DARK,4,1.9,0,RT);flange.rotation.y=Math.PI/2;
+const door=cyl(1.43,1.43,.28,STEEL,4.18,1.9,0,RT,48);door.rotation.z=Math.PI/2;
+const ddome=mesh(new THREE.SphereGeometry(1.3,32,16),STEEL,4.3,1.9,0,RT);ddome.scale.set(.22,1,1);
+const wheel=new THREE.Group();wheel.position.set(4.62,1.9,0);RT.add(wheel);
+const wh=mesh(new THREE.TorusGeometry(.55,.05,8,32),M(0xc0392b,{roughness:.5}),0,0,0,wheel);wh.rotation.y=Math.PI/2;
+for(let i=0;i<3;i++){const sp=box(.06,1.1,.06,DARK,0,0,0,wheel);sp.rotation.x=i*Math.PI/3}
+COLL.push([-4.7,4.9,-4.6,-1.4]);
+/* 배관 */
+const PIPE=M(0x7d868e,{metalness:.5,roughness:.4}), HOT=M(0x8a5a3a,{roughness:.8});
+cyl(.15,.15,5.4,HOT,-1.5,6.1,-3);cyl(.13,.13,1.6,PIPE,2,4,-3);
+const vent=box(.7,.12,.12,PIPE,2.3,4.8,-3);
+box(29,.36,.36,HOT,0,8.4,-3.6);box(.36,.36,9,HOT,-11,8.4,-8);
+box(29,.2,.2,M(0x2e6fa8),0,7.9,-12.5);box(29,.2,.2,M(0x3a8a5a),0,7.5,-12.5);
+/* 압력계와 경광등 */
+const gauge=cyl(.34,.34,.08,M(0xf3f1e8),3.1,4.35,-3,scene,32);gauge.rotation.x=Math.PI/2;
+cyl(.05,.05,1,PIPE,3.1,3.7,-3);
+const needle=box(.03,.26,.02,M(0xc0392b),3.1,4.35,-2.94);needle.geometry.translate(0,.11,0);
+const beaconMat=M(0xffb020,{emissive:0x000000});cyl(.16,.2,.15,DARK,-3,3.35,-3);
+const beacon=cyl(.13,.13,.26,beaconMat,-3,3.55,-3);
+const bLight=new THREE.PointLight(0xffa020,0,9,2);bLight.position.set(-3,3.9,-3);scene.add(bLight);
+/* 명판·경고 표시 */
+const plate=ctex(640,170,(g,w,h)=>{g.fillStyle='#d8dde0';g.fillRect(0,0,w,h);g.strokeStyle='#333';g.lineWidth=6;g.strokeRect(6,6,w-12,h-12);
+  g.fillStyle='#1b1f22';g.font=`700 52px ${FONT}`;g.fillText('RETORT No.1',30,72);g.font=`500 34px ${FONT}`;g.fillText('고온고압 살균기 · 최고 사용 0.18 MPa',30,130)});
+mesh(new THREE.PlaneGeometry(2.6,.7),new THREE.MeshStandardMaterial({map:plate,roughness:.5}),0,1.55,-1.56);
+const hz=ctex(512,512,(g,w,h)=>{g.fillStyle='#1b1300';g.fillRect(0,0,w,h);g.strokeStyle='#f2b01e';g.lineWidth=26;for(let i=-w;i<w*2;i+=72){g.beginPath();g.moveTo(i,0);g.lineTo(i+h,h);g.stroke()}});
+hz.wrapS=hz.wrapT=THREE.RepeatWrapping;
+for(const[w,d,x,z]of[[11,.35,0,-.95],[11,.35,0,-5.05],[.35,4.45,-5.5,-3],[.35,4.45,5.5,-3]]){const t=hz.clone();t.needsUpdate=true;t.repeat.set(w*2,d*2);const p=mesh(new THREE.PlaneGeometry(w,d),M(0xffffff,{map:t}),x,.012,z);p.rotation.x=-Math.PI/2}
+const wsign=ctex(512,320,(g,w,h)=>{g.fillStyle='#f2b01e';g.fillRect(0,0,w,h);g.fillStyle='#111';g.beginPath();g.moveTo(w/2,30);g.lineTo(w/2+80,170);g.lineTo(w/2-80,170);g.closePath();g.fill();
+  g.fillStyle='#f2b01e';g.font=`900 100px ${FONT}`;g.textAlign='center';g.fillText('!',w/2,160);g.fillStyle='#111';g.font=`800 56px ${FONT}`;g.fillText('고온 · 고압 주의',w/2,250);g.font=`500 32px ${FONT}`;g.fillText('운전 중 문 열지 말 것',w/2,296)});
+mesh(new THREE.PlaneGeometry(2.4,1.5),new THREE.MeshStandardMaterial({map:wsign}),-6,3.6,-12.83);
+mesh(new THREE.PlaneGeometry(2.4,1.5),new THREE.MeshStandardMaterial({map:wsign}),7,3.6,-12.83);
+
+/* 조작 판넬 */
+const PN=new THREE.Group();PN.position.set(5.9,0,.2);scene.add(PN);
+box(1,1.1,.5,M(0x39434b,{metalness:.3}),0,.55,0,PN);
+const head=box(1.15,.8,.14,M(0x2c3339,{metalness:.3}),0,1.42,.05,PN);head.rotation.x=-.45;
+const scrC=document.createElement('canvas');scrC.width=320;scrC.height=200;const scrT=new THREE.CanvasTexture(scrC);
+const scr=new THREE.Mesh(new THREE.PlaneGeometry(.86,.54),new THREE.MeshBasicMaterial({map:scrT}));scr.position.set(0,.03,.075);head.add(scr);
+[0x2ecc71,0xe74c3c,0xf1c40f].forEach((c,i)=>{const b=cyl(.045,.045,.05,M(c,{emissive:c,emissiveIntensity:.4}),-.25+i*.25,-.32,.08,head,16);b.rotation.x=Math.PI/2});
+const pLight=new THREE.PointLight(0x7cf0a0,.5,3.5,2);pLight.position.set(5.9,1.7,1);scene.add(pLight);
+box(.25,.08,3,DARK,5.3,.04,-1.6);
+COLL.push([5.3,6.5,-.15,.55]);
+const PANEL_PT=new THREE.Vector3(5.9,0,1.2);
+function drawScreen(){
+  const g=scrC.getContext('2d');g.fillStyle='#07120c';g.fillRect(0,0,320,200);g.fillStyle='#7cf0a0';g.font='700 22px "IBM Plex Mono",monospace';
+  g.fillText('RETORT No.1',14,32);
+  if(G.sim&&G.play.on){const i=idxAt(G.play.tm),s=G.sim;g.fillStyle='#ffb020';g.fillText(phaseOf(s.t[i]),220,32);g.fillStyle='#7cf0a0';
+    g.font='600 22px "IBM Plex Mono",monospace';g.fillText(`TR ${f1(s.Tr[i])} C`,14,80);g.fillText(`Tc ${f1(s.Tc[i])} C`,14,118);g.fillText(`F0 ${f2(s.F[i])} min`,14,156)}
+  else{g.font='600 22px "IBM Plex Mono",monospace';g.fillText('READY',14,90);g.fillStyle='#8d99a4';g.font='16px sans-serif';g.fillText('문제 '+Math.min(G.pi+1,3)+' / 3',14,130)}
+  scrT.needsUpdate=true;
+}
+drawScreen();
+
+/* 주변 설비 */
+const CAN=M(0xc9ced2,{metalness:.6,roughness:.35});
+function cart(x,z){box(1.6,.08,1.1,DARK,x,.5,z);for(const[a,b]of[[-.75,-.5],[.75,-.5],[-.75,.5],[.75,.5]])cyl(.07,.07,.12,M(0x111111),x+a,.06,z+b);
+  box(.06,.45,1.1,DARK,x-.77,.28,z);box(.06,.45,1.1,DARK,x+.77,.28,z);
+  const im=new THREE.InstancedMesh(new THREE.CylinderGeometry(.1,.1,.2,14),CAN,60);let n=0;const o=new THREE.Object3D();
+  for(let l=0;l<3;l++)for(let i=0;i<5;i++)for(let j=0;j<4;j++){o.position.set(x-.6+i*.3,.65+l*.22,z-.45+j*.3);o.updateMatrix();im.setMatrixAt(n++,o.matrix)}
+  im.castShadow=true;scene.add(im);COLL.push([x-.9,x+.9,z-.65,z+.65])}
+cart(-7,.5);cart(-7,2.4);
+cyl(1.2,1.2,5,M(0x7a3b2a,{roughness:.6}),-11,2.5,-9);mesh(new THREE.SphereGeometry(1.2,24,12,0,7,0,1.6),M(0x7a3b2a),-11,5,-9);COLL.push([-12.4,-9.6,-10.4,-7.6]);
+cyl(1,1,3.2,M(0x2b5d8a,{roughness:.5}),10,1.6,-9);COLL.push([8.8,11.2,-10.2,-7.8]);
+for(let i=0;i<3;i++){box(1.2,2.2,.6,M(0x8e979c),13.9,1.1,-4+i*1.3);cyl(.04,.04,.02,M(0x2ecc71,{emissive:0x2ecc71}),13.58,1.9,-4+i*1.3).rotation.z=Math.PI/2}
+COLL.push([13.4,15,-4.6,-1]);
+const CB=M(0xa47b4f,{roughness:.9});
+for(let i=0;i<2;i++)for(let j=0;j<2;j++){box(1.2,.15,1.2,M(0x6b5136),9+i*1.5,.08,6+j*1.5);box(1.1,1.1,1.1,CB,9+i*1.5,.7,6+j*1.5)}
+box(1.1,1.1,1.1,CB,9,1.8,6);COLL.push([8.2,11.3,5.2,8.3]);
+
+/* 조명: 약간 어둡게, 천장 등 하나는 깜빡임 */
+scene.add(new THREE.AmbientLight(0x3a4550,.42));scene.add(new THREE.HemisphereLight(0x8899aa,0x1a1814,.35));
+const lamps=[];
+for(const[x,z]of[[-7,-3],[7,-3],[-7,6],[7,6]]){cyl(.1,.7,.4,DARK,x,8.2,z);cyl(.25,.25,.06,M(0xfff1d0,{emissive:0xffe2b0}),x,7.98,z);
+  const l=new THREE.PointLight(0xffd9a0,.85,22,1.6);l.position.set(x,7.7,z);scene.add(l);lamps.push(l)}
+const spot=new THREE.SpotLight(0xfff0d8,1.1,30,.62,.55,1);spot.position.set(3,8.6,3);spot.target.position.set(0,1.5,-3);
+spot.castShadow=true;spot.shadow.mapSize.set(1024,1024);scene.add(spot,spot.target);
+
+/* 증기 입자 */
+const puff=ctex(64,64,(g)=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,.9)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64)});
+const NP=220,pp=new Float32Array(NP*3).fill(-50),pv=[...Array(NP)].map(()=>({life:-1,vx:0,vy:0,vz:0,max:1}));
+const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pp,3));
+scene.add(new THREE.Points(pg,new THREE.PointsMaterial({map:puff,size:.9,transparent:true,opacity:.3,depthWrite:false,color:0xdfe6ea})));
+const EM=[[2.65,4.8,-3,1,.2],[4.25,.9,-1.6,.3,.6],[-11,5.6,-9,.8,.1]];
+const RATE={idle:[1,0,2],heat:[18,5,2],hold:[7,2,2],cool:[2,0,2]};
+const acc=[0,0,0];
+function steam(dt){
+  RATE[G.mode].forEach((r,e)=>{acc[e]+=r*dt;while(acc[e]>=1){acc[e]--;const k=pv.findIndex(q=>q.life<0);if(k<0)break;const q=pv[k],m=EM[e];
+    q.life=0;q.max=1.5+Math.random()*1.5;q.vy=m[3]+Math.random()*.8;q.vx=m[4]+(Math.random()-.5)*.4;q.vz=(Math.random()-.5)*.5;
+    pp[k*3]=m[0];pp[k*3+1]=m[1];pp[k*3+2]=m[2]}});
+  pv.forEach((q,k)=>{if(q.life<0)return;q.life+=dt;if(q.life>q.max){q.life=-1;pp[k*3+1]=-50;return}
+    pp[k*3]+=q.vx*dt;pp[k*3+1]+=q.vy*dt;pp[k*3+2]+=q.vz*dt;q.vx*=.99;});
+  pg.attributes.position.needsUpdate=true;
+}
+
+/* 학생 */
+function person(){
+  const g=new THREE.Group(),COAT=M(0xeef1f3,{roughness:.8}),PANT=M(0x2b3a55),SKIN=M(0xe8bf98,{roughness:.7});
+  const leg=x=>{const p=new THREE.Group();p.position.set(x,.92,0);g.add(p);box(.17,.86,.19,PANT,0,-.43,0,p);box(.19,.1,.3,M(0x222222),0,-.87,.05,p);return p};
+  const arm=x=>{const p=new THREE.Group();p.position.set(x,1.47,0);g.add(p);box(.13,.6,.15,COAT,0,-.3,0,p);mesh(new THREE.SphereGeometry(.07,10,8),SKIN,0,-.64,0,p);return p};
+  g.legs=[leg(-.11),leg(.11)];g.arms=[arm(-.31),arm(.31)];
+  box(.48,.64,.27,COAT,0,1.22,0,g);box(.5,.36,.29,COAT,0,.82,0,g);
+  box(.08,.3,.02,M(0x3a7bd5),.12,1.32,.14,g);
+  mesh(new THREE.SphereGeometry(.15,18,14),SKIN,0,1.7,0,g);
+  box(.22,.05,.04,M(0x111111),0,1.72,.13,g);
+  mesh(new THREE.SphereGeometry(.17,18,10,0,Math.PI*2,0,Math.PI/2),YEL,0,1.74,0,g);
+  cyl(.2,.2,.025,YEL,.0,1.75,.03,g);
+  scene.add(g);return g;
+}
+const ST=person();ST.position.set(0,0,18);ST.rotation.y=Math.PI;
+const tgt=new THREE.Vector3(), keys={};let hasTgt=false,openOnArrive=false,walkPh=0;
+
+/* 입력 */
+const ray=new THREE.Raycaster(),mv=new THREE.Vector2();let downAt=null;
+cv.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY];SND.init()});
+cv.addEventListener('pointerup',e=>{
+  if(!downAt||G.state!=='play')return;if(Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>8)return;
+  mv.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(mv,cam);
+  if(ray.intersectObject(PN,true).length){tgt.copy(PANEL_PT);hasTgt=true;openOnArrive=true;return}
+  const h=ray.intersectObject(floor);if(h.length){tgt.copy(h[0].point);tgt.y=0;hasTgt=true;openOnArrive=false}
+});
+addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;keys[e.key.toLowerCase()]=true;
+  if(e.key.toLowerCase()==='e'&&!$('#prompt').hidden)openHmi();if(e.key==='Escape')closeHmi()});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+
+function collide(p){
+  p.x=Math.max(-14.4,Math.min(14.4,p.x));p.z=Math.max(-12.4,Math.min(G.state==='play'?12.4:20,p.z));
+  for(const[x0,x1,z0,z1]of COLL){const r=.35;if(p.x>x0-r&&p.x<x1+r&&p.z>z0-r&&p.z<z1+r){
+    const d=[p.x-(x0-r),(x1+r)-p.x,p.z-(z0-r),(z1+r)-p.z],m=Math.min(...d);
+    if(m===d[0])p.x=x0-r;else if(m===d[1])p.x=x1+r;else if(m===d[2])p.z=z0-r;else p.z=z1+r}}
+}
+function moveStudent(dt){
+  const v=new THREE.Vector3((keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),0,(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0));
+  if(v.lengthSq()>0){hasTgt=false;openOnArrive=false;v.normalize()}
+  else if(hasTgt){v.subVectors(tgt,ST.position);v.y=0;const d=v.length();
+    if(d<.15){hasTgt=false;if(openOnArrive){openOnArrive=false;ST.rotation.y=Math.PI;openHmi()}v.set(0,0,0)}else v.divideScalar(d)}
+  const moving=v.lengthSq()>0;
+  if(moving){ST.position.addScaledVector(v,3.2*dt);collide(ST.position);
+    const a=Math.atan2(v.x,v.z);let da=a-ST.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));ST.rotation.y+=da*Math.min(1,12*dt)}
+  walkPh=moving?walkPh+dt*9:walkPh*.85;const sw=Math.sin(walkPh)*(moving?.55:0);
+  ST.legs[0].rotation.x=sw;ST.legs[1].rotation.x=-sw;ST.arms[0].rotation.x=-sw*.8;ST.arms[1].rotation.x=sw*.8;
+}
+
+/* 입장 연출 */
+$('#bEnter').disabled=false;$('#bEnter').textContent='문 열고 들어가기';
+let enterT=0;
+$('#bEnter').addEventListener('click',()=>{SND.init();$('#intro').hidden=true;G.state='enter';enterT=0;SND.tone(180,0,.6,.12)});
+
+/* =========================================================
+   5. 메인 루프
+   ========================================================= */
+const camPos=new THREE.Vector3(0,3.2,24),look=new THREE.Vector3();cam.position.copy(camPos);
+let last=performance.now(),scrT0=0,flick=0;
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(G.state==='enter'){enterT+=dt;const o=Math.min(1,enterT/1.6);doorL.position.x=-1-2*o;doorR.position.x=1+2*o;
+    if(enterT>1){ST.position.z-=2.6*dt;walkPh+=dt*9;const sw=Math.sin(walkPh)*.55;ST.legs[0].rotation.x=sw;ST.legs[1].rotation.x=-sw;ST.arms[0].rotation.x=-sw*.8;ST.arms[1].rotation.x=sw*.8}
+    if(ST.position.z<=6){G.state='play';hud()}}
+  else if(G.state==='play')moveStudent(dt);
+  // 카메라: 학생 뒤쪽 위에서 따라감
+  const want=new THREE.Vector3(ST.position.x*.85,ST.position.y+4.2,ST.position.z+6.6);
+  if(G.state==='play')want.z=Math.min(want.z,12.3);   // 앞벽 안쪽에 카메라 유지
+  camPos.lerp(want,1-Math.pow(.02,dt));cam.position.copy(camPos);
+  look.lerp(new THREE.Vector3(ST.position.x,1.2,ST.position.z-2),1-Math.pow(.02,dt));cam.lookAt(look);
+  // 판넬 근처 안내
+  const near=G.state==='play'&&ST.position.distanceTo(PANEL_PT)<2.2&&!$('#hmi').classList.contains('open')&&G.pi<3;
+  $('#prompt').hidden=!near;
+  // 살균 운전 재생
+  if(G.play.on&&G.sim){
+    G.play.tm+=dt*G.play.speed;const tE=G.sim.t[G.sim.t.length-1];
+    const tm=Math.min(G.play.tm,tE),md=tm<CUT?'heat':tm<G.sim.hEnd?'hold':'cool';
+    if(md!==G.mode){G.mode=md;SND.setMode(md)}
+    updateLive();
+    if(G.play.tm>=tE){G.play.tm=tE;updateLive();G.play.on=false;G.mode='idle';SND.setMode('idle');renderS4();if(!$('#hmi').classList.contains('open'))toast('살균이 끝났습니다. 판넬에서 결과를 확인하세요.')}
+  }
+  // 계기와 경광등
+  const i=G.sim&&G.play.on?idxAt(G.play.tm):-1, Tr=i>=0?G.sim.Tr[i]:25;
+  const P=Tr>100?Math.min(.25,0.1*Math.exp((Tr-100)/24)-0.1):0;   // 대략적인 게이지 압력(MPa)
+  needle.rotation.z=-(P/.25)*4.2+2.1;
+  const on=G.mode!=='idle';beaconMat.emissive.setHex(on?(G.mode==='cool'?0x2266ff:0xff9a10):0x000000);
+  beaconMat.emissiveIntensity=on?.6+.4*Math.sin(now/120):0;bLight.intensity=on?1.2+Math.sin(now/120):0;bLight.color.setHex(G.mode==='cool'?0x3377ff:0xffa020);
+  if(on)wheel.rotation.x+=dt*.2;
+  flick-=dt;if(flick<0){lamps[1].intensity=Math.random()<.15?.2:.85;flick=.05+Math.random()*(lamps[1].intensity<.5?.1:2.5)}
+  steam(dt);
+  scrT0-=dt;if(scrT0<0){drawScreen();scrT0=.4}
+  R3.render(scene,cam);requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
